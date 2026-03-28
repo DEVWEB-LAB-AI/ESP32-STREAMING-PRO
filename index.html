@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <title>LiveWatch Studio - ESP32-CAM Remote Viewer</title>
+    
+    <!-- MQTT Library -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary: #F59E0B;
+            --primary-dark: #D97706;
+            --primary-light: #FBBF24;
+            --accent: #FCD34D;
+            --background: #FEF3C7;
+            --card-bg: #FFFFFF;
+            --text-primary: #78350F;
+            --text-secondary: #B45309;
+            --border: #FDE68A;
+            --success: white;
+            --danger: #B91C1C;
+            --warning: #F59E0B;
+            --info: #3B82F6;
+            --offline: #F59E0B;
+            --shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+            --radius: 24px;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(145deg, #FEF3C7 0%, #FDE68A 100%);
+            min-height: 100vh;
+            color: var(--text-primary);
+            line-height: 1.5;
+        }
+
+        /* Header - Gold Theme */
+        .header {
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            border-bottom: 2px solid var(--primary);
+        }
+
+        .nav-container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 70px;
+            flex-wrap: wrap;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+
+        .logo i {
+            font-size: 28px;
+            background: linear-gradient(135deg, var(--primary), var(--accent));
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .hivemq-badge {
+            background: var(--primary);
+            color: white;
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .nav-link {
+            text-decoration: none;
+            color: var(--text-secondary);
+            padding: 8px 20px;
+            border-radius: 40px;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .nav-link:hover, .nav-link.active {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+        }
+
+        /* Container */
+        .container {
+            max-width: 1400px;
+            margin: 24px auto;
+            padding: 0 20px;
+        }
+
+        /* Grid Layout */
+        .main-panel {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 24px;
+        }
+
+        @media (max-width: 992px) {
+            .main-panel {
+                grid-template-columns: 1fr;
+            }
+            .nav-container {
+                flex-direction: column;
+                height: auto;
+                padding: 12px 20px;
+                gap: 12px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 0 16px;
+            }
+            .nav-link {
+                padding: 6px 14px;
+                font-size: 13px;
+            }
+        }
+
+        /* Video Panel - Gold Card */
+        .video-panel {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .video-header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            color: white;
+        }
+
+        .video-header span {
+            font-weight: 600;
+        }
+
+        .badge {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 4px 12px;
+            border-radius: 40px;
+            font-size: 12px;
+        }
+
+        .video-container {
+            background: #0a0a0a;
+            position: relative;
+            aspect-ratio: 16 / 9;
+            overflow: hidden;
+        }
+
+        #mqttVideoStream, #localVideoStream {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .placeholder {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #1a1a2e;
+            color: #aaa;
+            text-align: center;
+            z-index: 2;
+        }
+
+        .placeholder i {
+            font-size: 56px;
+            margin-bottom: 16px;
+            color: var(--primary);
+            opacity: 0.6;
+        }
+
+        /* Video Controls Overlay */
+        .video-controls-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            padding: 12px;
+            background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 10;
+        }
+
+        .video-container:hover .video-controls-bar {
+            opacity: 1;
+        }
+
+        @media (max-width: 768px) {
+            .video-controls-bar {
+                opacity: 1;
+                background: rgba(0,0,0,0.5);
+            }
+        }
+
+        .video-controls-bar button {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(4px);
+            border: none;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .video-controls-bar button:hover {
+            background: var(--primary);
+            transform: scale(1.05);
+        }
+
+        /* Bottom Controls Bar */
+        .video-controls {
+            padding: 16px 20px;
+            background: var(--card-bg);
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            border-top: 1px solid #fef3c7;
+        }
+
+        /* Control Panel */
+        .control-panel {
+            background: var(--card-bg);
+            border-radius: var(--radius);
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .panel-header {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: white;
+            padding: 16px 20px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .panel-content {
+            padding: 20px;
+        }
+
+        .section {
+            margin-bottom: 28px;
+        }
+
+        .section-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 16px;
+            color: var(--primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 2px solid #FEF3C7;
+            padding-bottom: 8px;
+        }
+
+        /* Inputs */
+        .input-group {
+            margin-bottom: 16px;
+        }
+
+        .input-label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #FDE68A;
+            border-radius: 16px;
+            font-size: 14px;
+            transition: all 0.2s;
+            background: white;
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+        }
+
+        /* Buttons - Tất cả đều màu vàng cam */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 40px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 2px 8px rgba(245, 158, 11, 0.3);
+        }
+
+        .btn:active { 
+            transform: scale(0.97);
+        }
+        
+        .btn:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.4);
+        }
+
+        /* Loại bỏ các class màu sắc khác, giữ nguyên màu vàng */
+        .btn-primary, .btn-success, .btn-danger, .btn-warning, .btn-hivemq, .btn-secondary, .btn-connect, .btn-disconnect {
+            background: var(--primary);
+            color: white;
+        }
+
+        /* Nút Test Connection giữ màu vàng */
+        .btn-test {
+            background: var(--primary);
+            color: white;
+        }
+
+        .button-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 12px;
+        }
+
+        .connection-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        @media (min-width: 768px) {
+            .button-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            padding: 16px 20px;
+            background: #FFFBEB;
+            border-top: 1px solid #FEF3C7;
+        }
+
+        @media (max-width: 640px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .stat-card {
+            text-align: center;
+            padding: 12px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--primary);
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+            font-weight: 500;
+        }
+
+        /* Status Indicators */
+        .status-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 40px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-online { background: rgba(16, 185, 129, 0.15); color: var(--success); }
+        .status-offline { background: rgba(239, 68, 68, 0.1); color: var(--danger); }
+
+        /* Connection Info */
+        .esp-info {
+            background: #FFFBEB;
+            border-radius: 20px;
+            padding: 16px;
+            margin-bottom: 16px;
+            border-left: 4px solid var(--primary);
+        }
+
+        .esp-info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .esp-info-item {
+            background: white;
+            padding: 10px 12px;
+            border-radius: 14px;
+        }
+
+        .esp-info-item strong {
+            display: block;
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .esp-info-item span {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-primary);
+            word-break: break-all;
+        }
+
+        /* Device Status */
+        #deviceStatus p {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px dashed #FDE68A;
+            font-size: 13px;
+        }
+
+        /* Toast */
+        .toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            z-index: 9999;
+        }
+
+        .toast {
+            background: white;
+            padding: 14px 24px;
+            border-radius: 60px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: slideIn 0.3s ease;
+            border-left: 4px solid var(--primary);
+            font-weight: 500;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 32px;
+            max-width: 90%;
+            max-height: 90%;
+            overflow: hidden;
+            width: 500px;
+        }
+
+        .modal-header {
+            background: var(--primary);
+            color: white;
+            padding: 16px 20px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .modal-body {
+            padding: 20px;
+            text-align: center;
+        }
+
+        .modal-body img {
+            max-width: 100%;
+            border-radius: 16px;
+        }
+
+        .modal-footer {
+            padding: 16px;
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<header class="header">
+    <div class="nav-container">
+        <div class="logo">
+            <i class="fas fa-camera"></i>
+            <span>LiveWatch Studio</span>
+            <span class="hivemq-badge">ESP32-CAM • HiveMQ</span>
+        </div>
+        <div class="nav-links">
+            <a href="#" class="nav-link active" onclick="showPage('mqtt')"><i class="fas fa-globe"></i> Remote</a>
+            <a href="#" class="nav-link" onclick="showPage('local')"><i class="fas fa-wifi"></i> Local</a>
+            <a href="#" class="nav-link" onclick="showPage('settings')"><i class="fas fa-cog"></i> Settings</a>
+        </div>
+    </div>
+</header>
+
+<div class="container">
+    <!-- MQTT Remote Page -->
+    <div id="mqttPage" class="main-panel">
+        <!-- Video Panel -->
+        <div class="video-panel">
+            <div class="video-header">
+                <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <i class="fas fa-satellite-dish"></i>
+                    <span>Remote Stream • HiveMQ Cloud</span>
+                    <span class="badge" id="currentDeviceId">cam-000000</span>
+                </div>
+                <div class="status-indicator status-offline" id="mqttConnectionStatus">
+                    <i class="fas fa-circle"></i> Disconnected
+                </div>
+            </div>
+            <div class="video-container" id="mqttVideoContainer">
+                <img id="mqttVideoStream" style="width:100%; display: none;">
+                <div class="placeholder" id="mqttPlaceholder">
+                    <i class="fas fa-cloud-upload-alt"></i>
+                    <h3>Connect to HiveMQ</h3>
+                    <p style="font-size: 13px;">Enter credentials and connect to start streaming</p>
+                </div>
+                <div class="video-controls-bar">
+                    <button onclick="togglePlayPause('mqtt')"><i class="fas fa-pause" id="mqttPlayPauseIcon"></i></button>
+                    <button onclick="captureImage()"><i class="fas fa-camera"></i></button>
+                    <button onclick="toggleFullscreen('mqttVideoContainer')"><i class="fas fa-expand"></i></button>
+                </div>
+            </div>
+            <div class="video-controls">
+                <button class="btn" onclick="captureImage()"><i class="fas fa-camera"></i> Capture</button>
+                <button class="btn" onclick="sendMqttCommand('flash_toggle')"><i class="fas fa-lightbulb"></i> Flash</button>
+                <button class="btn" onclick="sendMqttCommand('stream_start')"><i class="fas fa-play"></i> Start</button>
+                <button class="btn" onclick="sendMqttCommand('stream_stop')"><i class="fas fa-stop"></i> Stop</button>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-card"><div class="stat-value" id="mqttFps">0</div><div class="stat-label">FPS</div></div>
+                <div class="stat-card"><div class="stat-value" id="mqttFrameSize">0</div><div class="stat-label">KB</div></div>
+                <div class="stat-card"><div class="stat-value" id="mqttFrames">0</div><div class="stat-label">Frames</div></div>
+                <div class="stat-card"><div class="stat-value" id="mqttRssi">-</div><div class="stat-label">RSSI</div></div>
+            </div>
+        </div>
+
+        <!-- Control Panel -->
+        <div class="control-panel">
+            <div class="panel-header"><i class="fas fa-sliders-h"></i> Remote Control</div>
+            <div class="panel-content">
+                <div class="section">
+                    <div class="section-title"><i class="fas fa-plug"></i> MQTT Connection</div>
+                    <div class="input-group"><label class="input-label">Device ID</label><input type="text" id="deviceId" class="input-field" value="cam-000000"></div>
+                    <div class="input-group"><label class="input-label">Username</label><input type="text" id="mqttUsername" class="input-field" value="camtest"></div>
+                    <div class="input-group"><label class="input-label">Password</label><input type="password" id="mqttPassword" class="input-field" placeholder="Enter password"></div>
+                    <div class="connection-buttons">
+                        <button class="btn" onclick="connectMQTT()"><i class="fas fa-link"></i> Connect</button>
+                        <button class="btn" onclick="disconnectMQTT()"><i class="fas fa-power-off"></i> Disconnect</button>
+                    </div>
+                    <div style="margin-top: 16px; display: flex; align-items: center; gap: 10px;" id="mqttStatus">
+                        <span style="width: 10px; height: 10px; border-radius: 50%; background: #dc3545;" id="mqttStatusDot"></span>
+                        <span id="mqttStatusText">Disconnected</span>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title"><i class="fas fa-gamepad"></i> Commands</div>
+                    <div class="button-grid">
+                        <button class="btn" onclick="sendMqttCommand('flash_on')"><i class="fas fa-lightbulb"></i> Flash ON</button>
+                        <button class="btn" onclick="sendMqttCommand('flash_off')"><i class="fas fa-lightbulb"></i> Flash OFF</button>
+                        <button class="btn" onclick="sendMqttCommand('quality:10')">
+                            <i class="fas fa-compress"></i> Low Quality
+                        </button>
+                        <button class="btn" onclick="sendMqttCommand('quality:20')">
+                            <i class="fas fa-expand"></i> High Quality
+                        </button>
+                        <button class="btn" onclick="sendMqttCommand('status')"><i class="fas fa-info"></i> Get Status</button>
+                        <button class="btn" onclick="sendMqttCommand('reboot')"><i class="fas fa-sync"></i> Reboot Device</button>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title"><i class="fas fa-microchip"></i> Device Status</div>
+                    <div id="deviceStatus">
+                        <p><strong>IP Address</strong> <span id="statusIp">-</span></p>
+                        <p><strong>Signal (RSSI)</strong> <span id="statusRssi">-</span></p>
+                        <p><strong>Uptime</strong> <span id="statusUptime">-</span></p>
+                        <p><strong>Last Seen</strong> <span id="statusLastSeen">-</span></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Local Page -->
+    <div id="localPage" style="display: none;" class="main-panel">
+        <div class="video-panel">
+            <div class="video-header"><i class="fas fa-wifi"></i> Local Stream <span class="badge" id="localStatusBadge">WiFi Direct</span></div>
+            <div class="video-container" id="localVideoContainer">
+                <img id="localVideoStream" style="display:none;">
+                <div class="placeholder"><i class="fas fa-video"></i><h3>Local Camera</h3><p>Enter IP and start stream</p></div>
+                <div class="video-controls-bar">
+                    <button onclick="togglePlayPause('local')"><i class="fas fa-pause" id="localPlayPauseIcon"></i></button>
+                    <button onclick="localCapture()"><i class="fas fa-camera"></i></button>
+                    <button onclick="toggleFullscreen('localVideoContainer')"><i class="fas fa-expand"></i></button>
+                </div>
+            </div>
+            <div class="video-controls">
+                <button class="btn" onclick="startLocalMjpeg()"><i class="fas fa-play"></i> Start Stream</button>
+                <button class="btn" onclick="stopLocalStream()"><i class="fas fa-stop"></i> Stop Stream</button>
+                <button class="btn" onclick="localToggleFlash()"><i class="fas fa-lightbulb"></i> Toggle Flash</button>
+                <button class="btn" onclick="localCapture()"><i class="fas fa-camera"></i> Capture</button>
+            </div>
+        </div>
+        <div class="control-panel">
+            <div class="panel-header"><i class="fas fa-network-wired"></i> Local Connection</div>
+            <div class="panel-content">
+                <div class="input-group"><label class="input-label">Camera IP Address</label><input type="text" id="localCameraIp" class="input-field" value="192.168.1.24"></div>
+                <button class="btn" onclick="connectLocalCamera()"><i class="fas fa-sync"></i> Test Connection</button>
+                <div class="esp-info" style="margin-top: 20px;">
+                    <p><i class="fas fa-info-circle"></i> Works only on same WiFi network</p>
+                    <p style="font-size:12px; margin-top:8px;">Stream: http://[ip]/stream</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Page -->
+    <div id="settingsPage" style="display: none;">
+        <div class="control-panel">
+            <div class="panel-header"><i class="fas fa-cog"></i> Configuration</div>
+            <div class="panel-content">
+                <div class="section">
+                    <div class="section-title"><i class="fas fa-cloud"></i> HiveMQ Cloud</div>
+                    <div class="esp-info">
+                        <div class="esp-info-grid">
+                            <div class="esp-info-item"><strong>Broker</strong><span>592ddd3240fc42adaf260762fa6952a1.s1.eu.hivemq.cloud</span></div>
+                            <div class="esp-info-item"><strong>Ports</strong><span>8883 (ESP) / 8884 (Web)</span></div>
+                            <div class="esp-info-item"><strong>Default Device</strong><span>cam-000000</span></div>
+                            <div class="esp-info-item"><strong>Username</strong><span>camtest</span></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title"><i class="fas fa-tags"></i> MQTT Topics</div>
+                    <div class="esp-info">
+                        <p><strong>Image:</strong> esp32cam/cam-000000/image</p>
+                        <p><strong>Control:</strong> esp32cam/cam-000000/control</p>
+                        <p><strong>Status:</strong> esp32cam/cam-000000/status</p>
+                    </div>
+                </div>
+                <button class="btn" onclick="autoConfigure()"><i class="fas fa-sync"></i> Load Default Settings</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+<div class="modal" id="screenshotModal"><div class="modal-content"><div class="modal-header"><h3><i class="fas fa-camera"></i> Captured</h3><button class="close-btn" onclick="closeModal()"><i class="fas fa-times"></i></button></div><div class="modal-body"><img id="screenshotImage"></div><div class="modal-footer"><button class="btn" onclick="closeModal()">Close</button><button class="btn" onclick="downloadScreenshot()">Download</button></div></div></div>
+
+<script>
+    // ==================== CONFIG ====================
+    const CONFIG = { deviceId: 'cam-000000', localIp: '192.168.1.24', hivemqCluster: '592ddd3240fc42adaf260762fa6952a1.s1.eu.hivemq.cloud', hivemqPort: 8884, mqttUsername: 'camtest' };
+    let state = { mqttClient: null, mqttConnected: false, frameCount: 0, lastFrameTime: Date.now(), fps: 0, lastImageUrl: null, isMqttStreaming: false, isLocalStreaming: false };
+
+    function showToast(msg, type='info') { const toast = document.createElement('div'); toast.className=`toast`; toast.style.borderLeftColor=type==='success'?'#10B981':type==='error'?'#EF4444':'#F59E0B'; toast.innerHTML=`<i class="fas fa-${type==='success'?'check-circle':type==='error'?'exclamation-circle':'info-circle'}"></i> ${msg}`; document.getElementById('toastContainer').appendChild(toast); setTimeout(()=>toast.remove(),3000); }
+    function showPage(page) { document.getElementById('mqttPage').style.display='none'; document.getElementById('localPage').style.display='none'; document.getElementById('settingsPage').style.display='none'; document.querySelectorAll('.nav-link').forEach(l=>l.classList.remove('active')); if(page==='mqtt'){ document.getElementById('mqttPage').style.display='grid'; document.querySelectorAll('.nav-link')[0].classList.add('active'); } else if(page==='local'){ document.getElementById('localPage').style.display='grid'; document.querySelectorAll('.nav-link')[1].classList.add('active'); } else{ document.getElementById('settingsPage').style.display='block'; document.querySelectorAll('.nav-link')[2].classList.add('active'); } }
+    function toggleFullscreen(containerId){ const c=document.getElementById(containerId); if(!document.fullscreenElement){ c.requestFullscreen(); c.classList.add('fullscreen'); }else{ document.exitFullscreen(); c.classList.remove('fullscreen'); } }
+    function togglePlayPause(type){ if(type==='mqtt'){ state.isMqttStreaming=!state.isMqttStreaming; const icon=document.getElementById('mqttPlayPauseIcon'); if(state.isMqttStreaming){ icon.className='fas fa-play'; document.getElementById('mqttVideoStream').style.display='none'; document.getElementById('mqttPlaceholder').style.display='flex'; }else{ icon.className='fas fa-pause'; document.getElementById('mqttVideoStream').style.display='block'; document.getElementById('mqttPlaceholder').style.display='none'; } } }
+    function closeModal(){ document.getElementById('screenshotModal').style.display='none'; }
+    function downloadScreenshot(){ const img=document.getElementById('screenshotImage'); if(img.src){ const a=document.createElement('a'); a.download=`capture-${Date.now()}.jpg`; a.href=img.src; a.click(); } }
+    function updateDeviceStatus(s){ if(s.rssi) document.getElementById('statusRssi').innerText=s.rssi+' dBm'; if(s.uptime) document.getElementById('statusUptime').innerText=s.uptime; if(s.ip) document.getElementById('statusIp').innerText=s.ip; if(s.rssi) document.getElementById('mqttRssi').innerText=s.rssi; document.getElementById('statusLastSeen').innerText=new Date().toLocaleTimeString(); }
+    
+    // MQTT
+    function connectMQTT(){ 
+        const deviceId=document.getElementById('deviceId').value.trim(); 
+        const username=document.getElementById('mqttUsername').value.trim(); 
+        const password=document.getElementById('mqttPassword').value.trim(); 
+        if(!deviceId||!username||!password){ showToast('Please fill all fields','warning'); return; } 
+        document.getElementById('currentDeviceId').innerText=deviceId; 
+        const clientId='web_'+deviceId+'_'+Math.random().toString(36).substring(7); 
+        const options={clientId,keepalive:60,clean:true,reconnectPeriod:5000,username,password,rejectUnauthorized:false}; 
+        try{ 
+            if(state.mqttClient) state.mqttClient.end(true); 
+            state.mqttClient=mqtt.connect(`wss://${CONFIG.hivemqCluster}:${CONFIG.hivemqPort}/mqtt`,options); 
+            state.mqttClient.on('connect',()=>{ 
+                state.mqttConnected=true; 
+                document.getElementById('mqttStatusDot').style.background='#10B981'; 
+                document.getElementById('mqttStatusText').innerText='Connected'; 
+                document.getElementById('mqttConnectionStatus').className='status-indicator status-online'; 
+                document.getElementById('mqttConnectionStatus').innerHTML='<i class="fas fa-circle"></i> Connected'; 
+                showToast('Connected to HiveMQ successfully','success'); 
+                state.mqttClient.subscribe(`esp32cam/${deviceId}/image`); 
+                state.mqttClient.subscribe(`esp32cam/${deviceId}/status`); 
+                sendMqttCommand('stream_start'); 
+            }); 
+            state.mqttClient.on('message',(topic,message)=>{ 
+                if(topic.includes('/image') && !state.isMqttStreaming){ 
+                    const blob=new Blob([message],{type:'image/jpeg'}); 
+                    const url=URL.createObjectURL(blob); 
+                    const img=document.getElementById('mqttVideoStream'); 
+                    img.src=url; 
+                    img.style.display='block'; 
+                    document.getElementById('mqttPlaceholder').style.display='none'; 
+                    state.frameCount++; 
+                    document.getElementById('mqttFrames').innerText=state.frameCount; 
+                    document.getElementById('mqttFrameSize').innerText=(message.byteLength/1024).toFixed(1); 
+                    const now=Date.now(); 
+                    const diff=now-state.lastFrameTime; 
+                    if(diff>0){ 
+                        state.fps=Math.round((1000/diff)*10)/10; 
+                        document.getElementById('mqttFps').innerText=state.fps; 
+                    } 
+                    state.lastFrameTime=now; 
+                    if(state.lastImageUrl) URL.revokeObjectURL(state.lastImageUrl); 
+                    state.lastImageUrl=url; 
+                } else if(topic.includes('/status')){ 
+                    try{ 
+                        const s=JSON.parse(message.toString()); 
+                        updateDeviceStatus(s); 
+                    }catch(e){} 
+                } 
+            }); 
+            state.mqttClient.on('error',(e)=>{ 
+                showToast('MQTT connection error: ' + e.message,'error'); 
+            }); 
+            state.mqttClient.on('close',()=>{ 
+                state.mqttConnected=false; 
+                document.getElementById('mqttStatusDot').style.background='#dc3545'; 
+                document.getElementById('mqttStatusText').innerText='Disconnected'; 
+                document.getElementById('mqttConnectionStatus').className='status-indicator status-offline'; 
+                document.getElementById('mqttConnectionStatus').innerHTML='<i class="fas fa-circle"></i> Disconnected';
+                showToast('Disconnected from MQTT broker','info');
+            }); 
+        }catch(e){ 
+            showToast('Error: '+e.message,'error'); 
+        } 
+    }
+    
+    function disconnectMQTT(){ 
+        if(state.mqttClient){ 
+            state.mqttClient.end(true); 
+            state.mqttClient=null; 
+            state.mqttConnected=false; 
+            document.getElementById('mqttVideoStream').style.display='none'; 
+            document.getElementById('mqttPlaceholder').style.display='flex'; 
+            showToast('Disconnected successfully','info'); 
+        } 
+    }
+    
+    function sendMqttCommand(cmd){ 
+        if(!state.mqttConnected){ 
+            showToast('Not connected to MQTT','warning'); 
+            return; 
+        } 
+        const deviceId=document.getElementById('deviceId').value.trim(); 
+        state.mqttClient.publish(`esp32cam/${deviceId}/control`,cmd); 
+        showToast(`Command sent: ${cmd}`,'info'); 
+    }
+    
+    function captureImage(){ sendMqttCommand('capture'); }
+    
+    // Local
+    function connectLocalCamera(){ const ip=document.getElementById('localCameraIp').value; fetch(`http://${ip}/status`).then(r=>{ if(r.ok) showToast('Camera online','success'); else throw new Error(); }).catch(()=>showToast('Cannot connect to camera','error')); }
+    function startLocalMjpeg(){ const ip=document.getElementById('localCameraIp').value; const img=document.getElementById('localVideoStream'); img.src=`http://${ip}/stream?t=${Date.now()}`; img.style.display='block'; document.querySelector('#localVideoContainer .placeholder').style.display='none'; document.getElementById('localPlayPauseIcon').className='fas fa-pause'; state.isLocalStreaming=false; }
+    function stopLocalStream(){ document.getElementById('localVideoStream').style.display='none'; document.getElementById('localVideoStream').src=''; document.querySelector('#localVideoContainer .placeholder').style.display='flex'; }
+    function localToggleFlash(){ const ip=document.getElementById('localCameraIp').value; fetch(`http://${ip}/control?flash=toggle`).then(()=>showToast('Flash toggled')).catch(()=>showToast('Failed to toggle flash')); }
+    function localCapture(){ const ip=document.getElementById('localCameraIp').value; fetch(`http://${ip}/capture?t=${Date.now()}`).then(r=>r.blob()).then(blob=>{ const url=URL.createObjectURL(blob); document.getElementById('screenshotImage').src=url; document.getElementById('screenshotModal').style.display='flex'; showToast('Image captured','success'); }).catch(()=>showToast('Capture failed')); }
+    function autoConfigure(){ document.getElementById('deviceId').value=CONFIG.deviceId; document.getElementById('mqttUsername').value=CONFIG.mqttUsername; document.getElementById('localCameraIp').value=CONFIG.localIp; showToast('Default settings loaded','success'); }
+    
+    document.addEventListener('DOMContentLoaded',()=>{ showPage('mqtt'); autoConfigure(); });
+    window.showPage=showPage; window.connectMQTT=connectMQTT; window.disconnectMQTT=disconnectMQTT; window.sendMqttCommand=sendMqttCommand; window.captureImage=captureImage; window.toggleFullscreen=toggleFullscreen; window.togglePlayPause=togglePlayPause; window.closeModal=closeModal; window.downloadScreenshot=downloadScreenshot; window.autoConfigure=autoConfigure; window.connectLocalCamera=connectLocalCamera; window.startLocalMjpeg=startLocalMjpeg; window.stopLocalStream=stopLocalStream; window.localToggleFlash=localToggleFlash; window.localCapture=localCapture;
+</script>
+</body>
+</html>
